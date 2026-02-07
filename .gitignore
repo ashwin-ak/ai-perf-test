@@ -1,0 +1,71 @@
+# .gitignore for Performance Testing Project
+#
+# Results and logs
+results/
+*.csv
+*.log
+*.jtl
+html-report/
+
+# Playwright
+playwright/traces/**
+!playwright/traces/.gitkeep
+playwright-report/
+test-results/
+
+# JMeter
+jmeter.save.xml
+.jmeter/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Dependencies
+node_modules/
+apache-jmeter/
+apache-jmeter-*.tgz
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.python-version
+
+# Build artifacts
+dist/
+build/
+target/
+
+# Temporary files
+*.tmp
+*.temp
+.tmp/
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Sensitive data (but keep examples)
+*.key
+*.pem
+!example-*.key
+!example-*.pem
+
+# Large files
+*.tar.gz
+*.zip
+
+# Exclude from version control but keep in .gitkeep
+results/.gitkeep
+playwright/traces/.gitkeep
+data/seeds/.gitkeep

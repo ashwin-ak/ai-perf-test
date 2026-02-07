@@ -1,0 +1,348 @@
+# Sample JMeter Test Plan Structure (Text Reference)
+# This is a text guide for how to build the JMX file
+# For actual JMX files, use JMeter GUI or XML templates
+
+# ==============================================================================
+# MINIMAL TEST PLAN EXAMPLE - Single Tenant, Single Behavior
+# ==============================================================================
+# Purpose: Demonstrates structure for a simple test
+# Complexity: Entry-level (suitable for development/validation)
+# File: test-plans/simple-test-plan.jmx
+
+  Test Plan
+    ├── User Defined Variables
+    │   ├── behavior_version = "v1"
+    │   ├── think_time_profile = "standard"
+    │   ├── tenants_csv = "config/tenants/tenants.csv"
+    │   └── results_file = "results/simple-results.csv"
+    │
+    ├── Setup Thread Group (1 thread, 1 iteration)
+    │   └── JSR223 Preprocessor: BehaviorLoader.groovy
+    │
+    └── Thread Group: API Load Test
+        ├── Name: API Load Test
+        ├── Threads: 10
+        ├── Ramp-up: 30
+        ├── Duration/Loop: 1 iteration or 300s
+        │
+        ├── CSV Data Set Config
+        │   ├── Filename: config/tenants/tenants.csv
+        │   ├── Variable Names: tenant_name,enabled,user_type,load_weight
+        │   ├── Delimiter: ,
+        │   ├── Allow quoted data: true
+        │   ├── Recycle on EOF: true
+        │   └── Stop thread on EOF: false
+        │
+        ├── JSR223 Preprocessor: TenantContextInit.groovy
+        │   └── Loads tenant config, auth, headers
+        │
+        ├── Simple Controller: Session Setup
+        │   │
+        │   └── Transaction Controller: Login
+        │       ├── Name: login
+        │       ├── Include Timers: true
+        │       │
+        │       ├── HTTP Sampler: POST Login
+        │       │   ├── Server Name: ${tenant_base_url}
+        │       │   ├── Path: /api/v1/auth/login
+        │       │   ├── Method: POST
+        │       │   ├── Body Data:
+        │       │   │   {"username": "test@example.com", "password": "test123"}
+        │       │   └── Assertions:
+        │       │       ├── Status code = 200
+        │       │       └── Body contains: sessionId
+        │       │
+        │       ├── JSR223 Postprocessor: Extract Session
+        │       │   └── Extract sessionId from response
+        │       │
+        │       └── Gaussian Timer
+        │           ├── Delay: 1500ms
+        │           ├── Deviation: 500ms
+        │           └── Range: 500-3500ms
+        │
+        ├── Simple Controller: Data Access
+        │   │
+        │   ├── Transaction Controller: Dashboard Load
+        │   │   ├── Name: dashboard_load
+        │   │   │
+        │   │   ├── HTTP Sampler: GET Dashboard Metadata
+        │   │   │   ├── Server Name: ${tenant_base_url}
+        │   │   │   ├── Path: /api/v1/dashboard/metadata
+        │   │   │   ├── Method: GET
+        │   │   │   └── Response Assertion: 200
+        │   │   │
+        │   │   ├── Parallel Controller
+        │   │   │   ├── Num Threads: 3
+        │   │   │   │
+        │   │   │   ├── HTTP Sampler: GET Dashboard Summary
+        │   │   │   │   ├── Path: /api/v1/dashboard/widgets/summary
+        │   │   │   │   └── Response Assertion: 200
+        │   │   │   │
+        │   │   │   ├── HTTP Sampler: GET Dashboard Analytics
+        │   │   │   │   ├── Path: /api/v1/dashboard/widgets/analytics
+        │   │   │   │   └── Response Assertion: 200
+        │   │   │   │
+        │   │   │   └── HTTP Sampler: GET Dashboard Alerts
+        │   │   │       ├── Path: /api/v1/dashboard/widgets/alerts
+        │   │   │       └── Response Assertion: 200
+        │   │   │
+        │   │   ├── HTTP Sampler: GET User Preferences
+        │   │   │   ├── Path: /api/v1/user/preferences
+        │   │   │   └── Response Assertion: 200
+        │   │   │
+        │   │   └── Gaussian Timer: 3000ms ± 1200ms
+        │   │
+        │   └── Transaction Controller: Search
+        │       ├── Name: search_results
+        │       │
+        │       ├── HTTP Sampler: POST Search Query
+        │       │   ├── Path: /api/v1/search/query
+        │       │   ├── Method: POST
+        │       │   ├── Body: {"query": "dashboard", "limit": 50}
+        │       │   └── Response Assertion: 200
+        │       │
+        │       ├── Parallel Controller
+        │       │   ├── HTTP Sampler: GET Results Page 1
+        │       │   │   └── Path: /api/v1/search/results?page=1
+        │       │   └── HTTP Sampler: GET Results Page 2
+        │       │       └── Path: /api/v1/search/results?page=2
+        │       │
+        │       └── Gaussian Timer: 2500ms ± 1000ms
+        │
+        ├── Debug Sampler (Optional, for debugging)
+        │   └── Returns all variables and properties for inspection
+        │
+        └── Listeners (Disabled in CLI mode)
+            ├── Summary Report
+            ├── Graph Results
+            └── View Results Tree
+
+
+# ==============================================================================
+# ADVANCED TEST PLAN EXAMPLE - Multi-Tenant, Mixed Behaviors
+# ==============================================================================
+# Purpose: Production-ready test plan
+# Complexity: Advanced (suitable for load testing)
+# File: test-plans/multi-tenant-test-plan.jmx
+
+  Test Plan
+    ├── User Defined Variables
+    │   ├── behavior_version = "v1"
+    │   ├── think_time_profile = "${THINK_TIME_PROFILE:standard}"
+    │   ├── tenants_csv = "config/tenants/tenants.csv"
+    │   ├── behavior_flows_csv = "config/behaviors/v1/behavior-flows.csv"
+    │   └── data_pool_csv = "data/pools/test-data.csv"
+    │
+    ├── Setup Thread Group (1 thread, 1 iteration)
+    │   ├── JSR223 Preprocessor: BehaviorLoader.groovy
+    │   │   └── Loads all behavior YAML definitions
+    │   │
+    │   └── JSR223 Preprocessor: ThinkTimeProfileLoader.groovy
+    │       └── Loads think time definitions
+    │
+    ├── Thread Group: Multi-Tenant Load Test
+    │   ├── Threads: ${threads:100}
+    │   ├── Ramp-up: ${rampup:60}s
+    │   ├── Duration: ${duration:300}s
+    │   │
+    │   ├── CSV Data Set Config: Tenants
+    │   │   ├── File: config/tenants/tenants.csv
+    │   │   ├── Variables: tenant_name, enabled, user_type, load_weight
+    │   │   └── Mode: All threads share
+    │   │
+    │   ├── CSV Data Set Config: Test Data
+    │   │   ├── File: data/pools/test-data.csv
+    │   │   ├── Variables: object_id, object_name, search_query
+    │   │   └── Mode: All threads
+    │   │
+    │   ├── ForEach Controller: For Each Tenant
+    │   │   │   (Optional: iterate multiple times per tenant)
+    │   │   │
+    │   │   ├── JSR223 Preprocessor: TenantContextInit.groovy
+    │   │   │   └── Initialize auth and headers per tenant
+    │   │   │
+    │   │   ├── JSR223 Preprocessor: Load Think Time Profile
+    │   │   │   └── Load behavior-specific think times
+    │   │   │
+        │   ├── Transaction Controller: Login Journey
+    │   │   │   ├── Name: login
+    │   │   │   ├── Include Timers: true
+    │   │   │   │
+    │   │   │   ├── HTTP Sampler: POST /auth/login
+    │   │   │   │   ├── Headers: ${header_X-Tenant-ID}, etc.
+    │   │   │   │   ├── Body: Credentials from test data
+    │   │   │   │   └── Response Assertion: status=200, has sessionId
+    │   │   │   │
+    │   │   │   ├── HTTP Sampler: GET /auth/profile
+    │   │   │   │   └── Validate session
+    │   │   │   │
+    │   │   │   ├── HTTP Sampler: GET /auth/permissions
+    │   │   │   │   └── Load user permissions
+    │   │   │   │
+    │   │   │   ├── JSR223 Postprocessor: Extract Auth Token
+    │   │   │   │   └── Store sessionId for subsequent requests
+    │   │   │   │
+    │   │   │   └── Timer: Gaussian 1200ms ± 500ms (think time)
+    │   │   │
+    │   │   ├── Transaction Controller: Dashboard Load Journey
+    │   │   │   ├── Name: dashboard_load
+    │   │   │   │
+    │   │   │   ├── Simple Controller: Metadata Phase
+    │   │   │   │   └── HTTP Sampler: GET /dashboard/metadata
+    │   │   │   │       ├── Method: GET
+    │   │   │   │       └── Response Assertion: 200
+    │   │   │   │
+    │   │   │   ├── Parallel Controller: Widget Phase
+    │   │   │   │   ├── Parallelize all iterations: true
+    │   │   │   │   │
+    │   │   │   │   ├── HTTP Sampler: GET /dashboard/widgets/summary
+    │   │   │   │   ├── HTTP Sampler: GET /dashboard/widgets/analytics
+    │   │   │   │   └── HTTP Sampler: GET /dashboard/widgets/alerts
+    │   │   │   │
+    │   │   │   ├── Simple Controller: Profile Phase
+    │   │   │   │   └── HTTP Sampler: GET /user/preferences
+    │   │   │   │
+    │   │   │   └── Timer: Gaussian 2500ms ± 1000ms
+    │   │   │
+    │   │   ├── Transaction Controller: Search Journey
+    │   │   │   ├── Name: search_results
+    │   │   │   │
+    │   │   │   ├── HTTP Sampler: POST /search/query
+    │   │   │   │   ├── Body: {"query": "${search_query}"}
+    │   │   │   │   ├── JSR223 Post: Extract search session ID
+    │   │   │   │   └── Response Assertion: 200
+    │   │   │   │
+    │   │   │   ├── Parallel Controller: Result Pages
+    │   │   │   │   ├── HTTP Sampler: GET /search/results?page=1
+    │   │   │   │   └── HTTP Sampler: GET /search/results?page=2
+    │   │   │   │
+    │   │   │   └── Timer: Uniform 1000-3000ms
+    │   │   │
+    │   │   ├── Transaction Controller: Detail View Journey
+    │   │   │   ├── Name: detail_view
+    │   │   │   │
+    │   │   │   ├── HTTP Sampler: GET /objects/${object_id}
+    │   │   │   ├── HTTP Sampler: GET /objects/${object_id}/attributes
+    │   │   │   ├── HTTP Sampler: GET /objects/${object_id}/related
+    │   │   │   │
+    │   │   │   └── Timer: Gaussian 3000ms ± 1500ms
+    │   │   │
+    │   │   ├── Transaction Controller: Create Object Journey
+    │   │   │   ├── Name: create_object
+    │   │   │   │
+    │   │   │   ├── HTTP Sampler: GET /objects/schema
+    │   │   │   │   └── Fetch form definition
+    │   │   │   │
+    │   │   │   ├── HTTP Sampler: POST /objects
+    │   │   │   │   ├── Body: Form data with new object properties
+    │   │   │   │   ├── Response Assertion: status=201, has objectId
+    │   │   │   │   └── JSR223 Post: Extract created ID
+    │   │   │   │
+    │   │   │   ├── HTTP Sampler: GET /objects/${created_id}
+    │   │   │   │   └── Verify creation
+    │   │   │   │
+    │   │   │   └── Timer: Gaussian 2000ms ± 800ms
+    │   │   │
+    │   │   ├── Transaction Controller: Update Object Journey
+    │   │   │   ├── Name: update_object
+    │   │   │   │
+    │   │   │   ├── HTTP Sampler: GET /objects/${object_id}
+    │   │   │   │   └── Fetch current object
+    │   │   │   │
+    │   │   │   ├── HTTP Sampler: PUT /objects/${object_id}
+    │   │   │   │   ├── Body: Modified object data
+    │   │   │   │   ├── Response Assertion: status=[200,204]
+    │   │   │   │   └── Verify updated
+    │   │   │   │
+    │   │   │   ├── HTTP Sampler: GET /objects/${object_id}
+    │   │   │   │   └── Final verification
+    │   │   │   │
+    │   │   │   └── Timer: Gaussian 1500ms ± 600ms
+    │   │   │
+    │   │   └── Transaction Controller: Bulk Export Journey
+    │   │       ├── Name: bulk_export
+    │   │       │
+    │   │       ├── HTTP Sampler: POST /exports
+    │   │       │   ├── Body: Export params
+    │   │       │   ├── Response Assertion: status=202, has exportId
+    │   │       │   └── JSR223 Post: Extract exportId
+    │   │       │
+    │   │       ├── While Loop: Poll for Export Status
+    │   │       │   ├── Condition: ${exportStatus} != "completed"
+    │   │       │   ├── Max Iterations: 5
+    │   │       │   │
+    │   │       │   ├── Timer: Gaussian 2000ms ± 1000ms (between polls)
+    │   │       │   │
+    │   │       │   └── HTTP Sampler: GET /exports/${exportId}/status
+    │   │       │       └── JSR223 Post: Extract exportStatus
+    │   │       │
+    │   │       └── Timer: Gaussian 10000ms ± 3000ms
+    │
+    ├── Teardown Thread Group
+    │   ├── JSR223 Sampler: Cleanup Created Objects
+    │   │   └── Delete any test data created during test
+    │   │
+    │   ├── JSR223 Sampler: Export Metrics
+    │   │   └── Aggregate metrics and export to file
+    │   │
+    │   └── JSR223 Sampler: Generate Report
+    │       └── Create summary report
+    │
+    └── Listeners (for GUI only, disabled in CLI)
+        ├── Summary Report
+        │   └── Save as: results/summary-report.csv
+        ├── Simple Data Writer
+        │   └── File: results/jmeter-results.jtl
+        └── View Results Tree (for debugging)
+
+
+# ==============================================================================
+# KEY CONCEPTS FOR JMX CONSTRUCTION
+# ==============================================================================
+
+1. DYNAMIC VARIABLES
+   - Use ${variable} syntax for all configurable values
+   - Define at Test Plan level as User Defined Variables
+   - Override via command line with -J flag
+   - Loaded from properties files and CSV
+
+2. SCOPING
+   - Variables: Local to thread, scoped within element hierarchy
+   - Properties (props): Global to entire test run
+   - Thread Local Storage: For cross-sampler communication
+
+3. TRANSACTION CONTROLLERS
+   - Group logically related samplers
+   - Report aggregate time (user-perceived)
+   - Correspond to behaviors in YAML
+   - Each transaction = one Playwright recorded flow
+
+4. PARALLEL CONTROLLER
+   - NOT a hack - use the real Parallel Controller element
+   - Sets numThreads based on parallelGroup from YAML
+   - Properly waits for all children before proceeding
+   - Supports parallel fan-out scenarios
+
+5. TIMERS
+   - Applied AFTER all samplers in their scope
+   - Gaussian distribution for realism
+   - Think time profile from YAML
+   - Prevents thundering herd effect
+
+6. CSV DATA SETS
+   - Layer multiple CSV configs for different data types
+   - Tenants: One row per tenant (1:1 with threads)
+   - Test Data: Shared pool (all threads can access)
+   - Behavior flows: Define which behaviors per user type
+
+7. ASSERTIONS
+   - Decoded from YAML behavior definition
+   - Status code, body content, response time
+   - Can be critical (stop on fail) or non-critical (continue)
+   - Log failures for failure analysis
+
+8. GROOVY SCRIPTING
+   - Use JSR223 with Groovy dialect
+   - Pre/Post processors for requests
+   - Check behavior definitions at runtime
+   - Extract data from responses for subsequent requests

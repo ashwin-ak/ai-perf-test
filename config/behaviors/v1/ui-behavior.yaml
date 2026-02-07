@@ -1,0 +1,296 @@
+# UI Behavior Definition v1
+# This file defines the API sequences captured from real UI interactions
+# Captured via Playwright behavior capture mechanism
+# Version control: Increment version when UI flows change materially
+
+version: "1.0"
+lastUpdated: "2026-02-08"
+capturedFrom: "Production UI traces"
+
+# Behavior definitions map UI screens to API sequences
+# Each behavior is a user journey or screen interaction
+behaviors:
+
+  # Login Journey - Sequential API calls
+  login:
+    enabled: true
+    description: "User authentication and session establishment"
+    type: "sequential"
+    duration_ms_min: 500
+    duration_ms_max: 2000
+    api_sequence:
+      - name: "POST /api/v1/auth/login"
+        payload_size_bytes: 256
+        timeout_ms: 5000
+        assertions:
+          - field: "response.status"
+            value: 200
+          - field: "response.body.sessionId"
+            exists: true
+      - name: "GET /api/v1/auth/profile"
+        payload_size_bytes: 0
+        timeout_ms: 3000
+        assertions:
+          - field: "response.status"
+            value: 200
+          - field: "response.body.userId"
+            exists: true
+      - name: "GET /api/v1/auth/permissions"
+        payload_size_bytes: 0
+        timeout_ms: 3000
+        assertions:
+          - field: "response.status"
+            value: 200
+
+  # Dashboard Load - Mixed Sequential and Parallel
+  dashboard_load:
+    enabled: true
+    description: "Dashboard initialization with parallel widget loading"
+    type: "mixed"
+    duration_ms_min: 1000
+    duration_ms_max: 5000
+    api_sequence:
+      # Phase 1: Sequential - Get dashboard metadata
+      - name: "GET /api/v1/dashboard/metadata"
+        payload_size_bytes: 0
+        timeout_ms: 5000
+        parallelGroup: null
+        order: 1
+        assertions:
+          - field: "response.status"
+            value: 200
+      
+      # Phase 2: Parallel - Load all widgets concurrently (3 parallel requests)
+      - name: "GET /api/v1/dashboard/widgets/summary"
+        payload_size_bytes: 0
+        timeout_ms: 5000
+        parallelGroup: "widgets"
+        order: 2
+        assertions:
+          - field: "response.status"
+            value: 200
+      - name: "GET /api/v1/dashboard/widgets/analytics"
+        payload_size_bytes: 0
+        timeout_ms: 5000
+        parallelGroup: "widgets"
+        order: 2
+        assertions:
+          - field: "response.status"
+            value: 200
+      - name: "GET /api/v1/dashboard/widgets/alerts"
+        payload_size_bytes: 0
+        timeout_ms: 5000
+        parallelGroup: "widgets"
+        order: 2
+        assertions:
+          - field: "response.status"
+            value: 200
+      
+      # Phase 3: Sequential - Load user preferences after widgets
+      - name: "GET /api/v1/user/preferences"
+        payload_size_bytes: 0
+        timeout_ms: 3000
+        parallelGroup: null
+        order: 3
+        assertions:
+          - field: "response.status"
+            value: 200
+
+  # Search - Parallel result fetching
+  search_results:
+    enabled: true
+    description: "Search query and result pagination"
+    type: "parallel"
+    duration_ms_min: 1500
+    duration_ms_max: 8000
+    api_sequence:
+      - name: "POST /api/v1/search/query"
+        payload_size_bytes: 512
+        timeout_ms: 8000
+        parallelGroup: null
+        order: 1
+        assertions:
+          - field: "response.status"
+            value: 200
+      
+      # Load multiple result pages in parallel for UX responsiveness
+      - name: "GET /api/v1/search/results?page=1&limit=20"
+        payload_size_bytes: 0
+        timeout_ms: 5000
+        parallelGroup: "pages"
+        order: 2
+        assertions:
+          - field: "response.status"
+            value: 200
+      - name: "GET /api/v1/search/results?page=2&limit=20"
+        payload_size_bytes: 0
+        timeout_ms: 5000
+        parallelGroup: "pages"
+        order: 2
+        assertions:
+          - field: "response.status"
+            value: 200
+
+  # Detail View - Sequential with dynamic data loading
+  detail_view:
+    enabled: true
+    description: "Load object details with nested resources"
+    type: "sequential"
+    duration_ms_min: 800
+    duration_ms_max: 3000
+    api_sequence:
+      - name: "GET /api/v1/objects/{objectId}"
+        payload_size_bytes: 0
+        timeout_ms: 5000
+        assertions:
+          - field: "response.status"
+            value: 200
+      - name: "GET /api/v1/objects/{objectId}/attributes"
+        payload_size_bytes: 0
+        timeout_ms: 4000
+        assertions:
+          - field: "response.status"
+            value: 200
+      - name: "GET /api/v1/objects/{objectId}/related"
+        payload_size_bytes: 0
+        timeout_ms: 4000
+        assertions:
+          - field: "response.status"
+            value: 200
+
+  # Create Object - Sequential form submission
+  create_object:
+    enabled: true
+    description: "Create new object with validation and metadata"
+    type: "sequential"
+    duration_ms_min: 2000
+    duration_ms_max: 7000
+    api_sequence:
+      - name: "GET /api/v1/objects/schema"
+        payload_size_bytes: 0
+        timeout_ms: 4000
+        assertions:
+          - field: "response.status"
+            value: 200
+      - name: "POST /api/v1/objects"
+        payload_size_bytes: 2048
+        timeout_ms: 8000
+        assertions:
+          - field: "response.status"
+            value: 201
+          - field: "response.body.objectId"
+            exists: true
+      - name: "GET /api/v1/objects/{objectId}"
+        payload_size_bytes: 0
+        timeout_ms: 4000
+        assertions:
+          - field: "response.status"
+            value: 200
+
+  # Update Object - Sequential with conflict detection
+  update_object:
+    enabled: true
+    description: "Update existing object with version control"
+    type: "sequential"
+    duration_ms_min: 1500
+    duration_ms_max: 5000
+    api_sequence:
+      - name: "GET /api/v1/objects/{objectId}"
+        payload_size_bytes: 0
+        timeout_ms: 4000
+        assertions:
+          - field: "response.status"
+            value: 200
+      - name: "PUT /api/v1/objects/{objectId}"
+        payload_size_bytes: 1500
+        timeout_ms: 6000
+        assertions:
+          - field: "response.status"
+            matches: "[200,204]"
+      - name: "GET /api/v1/objects/{objectId}"
+        payload_size_bytes: 0
+        timeout_ms: 4000
+        assertions:
+          - field: "response.status"
+            value: 200
+
+  # Bulk Export - Long-running parallel with polling
+  bulk_export:
+    enabled: true
+    description: "Initiate bulk export and poll for completion"
+    type: "mixed"
+    duration_ms_min: 5000
+    duration_ms_max: 30000
+    api_sequence:
+      - name: "POST /api/v1/exports"
+        payload_size_bytes: 512
+        timeout_ms: 10000
+        parallelGroup: null
+        order: 1
+        assertions:
+          - field: "response.status"
+            value: 202
+          - field: "response.body.exportId"
+            exists: true
+      
+      # Poll for completion - may be repeated multiple times per scenario
+      - name: "GET /api/v1/exports/{exportId}/status"
+        payload_size_bytes: 0
+        timeout_ms: 8000
+        parallelGroup: null
+        order: 2
+        maxRepeat: 5
+        assertions:
+          - field: "response.status"
+            value: 200
+
+# User journey compositions - how behaviors are combined
+journey_patterns:
+  
+  viewer_session:
+    description: "Read-only viewer: login, browse, search, view details"
+    behaviors:
+      - login
+      - dashboard_load
+      - search_results
+      - detail_view
+      - detail_view
+      - search_results
+    thinkTimeProfile: "viewer"
+    weight: 40
+
+  operator_session:
+    description: "Operator: login, work, updates, create"
+    behaviors:
+      - login
+      - dashboard_load
+      - search_results
+      - detail_view
+      - update_object
+      - create_object
+      - dashboard_load
+    thinkTimeProfile: "operator"
+    weight: 40
+
+  power_user_session:
+    description: "Power user: all operations, bulk export, frequent activity"
+    behaviors:
+      - login
+      - dashboard_load
+      - search_results
+      - detail_view
+      - update_object
+      - search_results
+      - bulk_export
+      - dashboard_load
+    thinkTimeProfile: "power_user"
+    weight: 15
+
+  admin_session:
+    description: "Admin: system configuration and monitoring"
+    behaviors:
+      - login
+      - dashboard_load
+      - bulk_export
+    thinkTimeProfile: "admin"
+    weight: 5

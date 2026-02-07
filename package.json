@@ -1,0 +1,46 @@
+{
+  "name": "ai-perf-test",
+  "version": "1.0.0",
+  "description": "Production-ready multi-tenant SaaS performance testing with JMeter + Playwright",
+  "main": "index.js",
+  "scripts": {
+    "install-jmeter-deps": "npm install && pip install pyyaml",
+    "capture-behaviors": "playwright test playwright/behavior-capture/capture-behaviors.spec.ts",
+    "validate-behavior": "playwright test playwright/validators/behavior-validation.spec.ts",
+    "generate-report": "jmeter -g results/jmeter-results.csv -o results/html-report/",
+    "test": "playwright test",
+    "test:debug": "playwright test --debug",
+    "test:headed": "playwright test --headed",
+    "test:single": "playwright test --grep",
+    "lint": "eslint . --ext .ts",
+    "format": "prettier --write .",
+    "clean": "rm -rf results/* playwright/traces/* "
+  },
+  "keywords": [
+    "performance-testing",
+    "jmeter",
+    "playwright",
+    "saas",
+    "multi-tenant",
+    "api-testing",
+    "load-testing"
+  ],
+  "author": "Performance Engineering",
+  "license": "MIT",
+  "devDependencies": {
+    "@playwright/test": "^1.40.0",
+    "@types/node": "^20.0.0",
+    "typescript": "^5.0.0"
+  },
+  "dependencies": {
+    "yaml": "^2.3.0"
+  },
+  "engines": {
+    "node": ">=14.0.0"
+  },
+  "playwright": {
+    "browsers": [
+      "chromium"
+    ]
+  }
+}

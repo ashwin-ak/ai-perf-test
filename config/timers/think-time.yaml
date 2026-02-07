@@ -1,0 +1,257 @@
+# Think Time Configuration
+# Defines realistic user pacing based on behavior type and user profile
+# Replaces hardcoded sleeps with realistic time distributions
+
+version: "1.0"
+lastUpdated: "2026-02-08"
+description: "User think time models derived from real user telemetry"
+
+# Default think time profile - used if not specified
+default_profile: "standard"
+
+# Think time profiles mapped to user types
+profiles:
+
+  # Viewer: Reading content, decision-making between actions
+  viewer:
+    description: "Read-only user: time spent reviewing information"
+    timers:
+      after_login:
+        type: "gaussian"
+        mean_ms: 1500
+        stddev_ms: 500
+        min_ms: 500
+        max_ms: 3500
+      after_dashboard_view:
+        type: "gaussian"
+        mean_ms: 3000
+        stddev_ms: 1200
+        min_ms: 1000
+        max_ms: 6000
+      after_search:
+        type: "uniform"
+        min_ms: 2000
+        max_ms: 5000
+      after_detail_view:
+        type: "gaussian"
+        mean_ms: 4000
+        stddev_ms: 2000
+        min_ms: 1000
+        max_ms: 8000
+      idle_probability: 0.05  # 5% chance of extended idle
+      idle_duration_range:
+        min_ms: 10000
+        max_ms: 30000
+
+  # Operator: Regular workflow execution, data entry
+  operator:
+    description: "Operational user: executing standard workflows"
+    timers:
+      after_login:
+        type: "gaussian"
+        mean_ms: 1000
+        stddev_ms: 400
+        min_ms: 300
+        max_ms: 2500
+      after_dashboard_view:
+        type: "gaussian"
+        mean_ms: 2000
+        stddev_ms: 800
+        min_ms: 500
+        max_ms: 4000
+      after_search:
+        type: "uniform"
+        min_ms: 1000
+        max_ms: 3000
+      after_detail_view:
+        type: "gaussian"
+        mean_ms: 2500
+        stddev_ms: 1000
+        min_ms: 500
+        max_ms: 5000
+      after_create_object:
+        type: "gaussian"
+        mean_ms: 3000
+        stddev_ms: 1200
+        min_ms: 1000
+        max_ms: 6000
+      after_update_object:
+        type: "gaussian"
+        mean_ms: 2000
+        stddev_ms: 800
+        min_ms: 500
+        max_ms: 4000
+      idle_probability: 0.02
+      idle_duration_range:
+        min_ms: 5000
+        max_ms: 15000
+
+  # Power User: Fast, efficient navigation, frequent interactions
+  power_user:
+    description: "Advanced user: high efficiency, minimal think time"
+    timers:
+      after_login:
+        type: "uniform"
+        min_ms: 300
+        max_ms: 800
+      after_dashboard_view:
+        type: "uniform"
+        min_ms: 500
+        max_ms: 1500
+      after_search:
+        type: "uniform"
+        min_ms: 300
+        max_ms: 1000
+      after_detail_view:
+        type: "uniform"
+        min_ms: 500
+        max_ms: 2000
+      after_create_object:
+        type: "gaussian"
+        mean_ms: 1000
+        stddev_ms: 400
+        min_ms: 200
+        max_ms: 2500
+      after_update_object:
+        type: "uniform"
+        min_ms: 300
+        max_ms: 1200
+      idle_probability: 0.01
+      idle_duration_range:
+        min_ms: 3000
+        max_ms: 8000
+
+  # Admin: Batch operations, long-running tasks
+  admin:
+    description: "Administrator: system monitoring and maintenance"
+    timers:
+      after_login:
+        type: "gaussian"
+        mean_ms: 2000
+        stddev_ms: 600
+        min_ms: 800
+        max_ms: 4000
+      after_dashboard_view:
+        type: "gaussian"
+        mean_ms: 5000
+        stddev_ms: 2000
+        min_ms: 2000
+        max_ms: 10000
+      after_bulk_export:
+        type: "gaussian"
+        mean_ms: 10000
+        stddev_ms: 3000
+        min_ms: 5000
+        max_ms: 20000
+      idle_probability: 0.15  # Higher idle for admin reviews
+      idle_duration_range:
+        min_ms: 30000
+        max_ms: 120000
+
+  # Peak hour rush: Minimal think time, rapid consecutive actions
+  peak_rush:
+    description: "Peak load: users acting with urgency"
+    timers:
+      after_login:
+        type: "uniform"
+        min_ms: 100
+        max_ms: 500
+      after_dashboard_view:
+        type: "uniform"
+        min_ms: 300
+        max_ms: 1000
+      after_search:
+        type: "uniform"
+        min_ms: 100
+        max_ms: 500
+      after_detail_view:
+        type: "uniform"
+        min_ms: 200
+        max_ms: 800
+      idle_probability: 0.00
+
+  # Off-peak: Longer think times, spacing between actions
+  off_peak:
+    description: "Off-peak periods: minimal concurrent users, longer pauses"
+    timers:
+      after_login:
+        type: "gaussian"
+        mean_ms: 4000
+        stddev_ms: 1500
+        min_ms: 1000
+        max_ms: 8000
+      after_dashboard_view:
+        type: "gaussian"
+        mean_ms: 6000
+        stddev_ms: 2000
+        min_ms: 2000
+        max_ms: 12000
+      after_search:
+        type: "gaussian"
+        mean_ms: 5000
+        stddev_ms: 1500
+        min_ms: 1500
+        max_ms: 10000
+      after_detail_view:
+        type: "gaussian"
+        mean_ms: 8000
+        stddev_ms: 3000
+        min_ms: 2000
+        max_ms: 15000
+      idle_probability: 0.20
+      idle_duration_range:
+        min_ms: 60000
+        max_ms: 300000
+
+# Standard profile used as default
+standard:
+  description: "Standard workday mix: balanced mix of operators and viewers"
+  timers:
+    after_login:
+      type: "gaussian"
+      mean_ms: 1200
+      stddev_ms: 500
+      min_ms: 400
+      max_ms: 3000
+    after_dashboard_view:
+      type: "gaussian"
+      mean_ms: 2500
+      stddev_ms: 1000
+      min_ms: 800
+      max_ms: 5000
+    after_search:
+      type: "uniform"
+      min_ms: 1200
+      max_ms: 3500
+    after_detail_view:
+      type: "gaussian"
+      mean_ms: 3000
+      stddev_ms: 1500
+      min_ms: 800
+      max_ms: 7000
+    after_create_object:
+      type: "gaussian"
+      mean_ms: 2000
+      stddev_ms: 800
+      min_ms: 500
+      max_ms: 4500
+    after_update_object:
+      type: "gaussian"
+      mean_ms: 1500
+      stddev_ms: 600
+      min_ms: 300
+      max_ms: 3500
+    idle_probability: 0.05
+    idle_duration_range:
+      min_ms: 10000
+      max_ms: 45000
+
+# Time distributions reference
+# gaussian: Normal distribution (mean ± stddev), clamped to min/max
+# uniform: Even distribution between min and max
+# exponential: Realistic delays for async operations
+# constant: Fixed delay (use sparingly)
+
+timing:
+  notes: "All timings in milliseconds"
+  calibration: "Derived from production APM traces (2025-Q4)"

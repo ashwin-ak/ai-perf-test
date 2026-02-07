@@ -1,0 +1,205 @@
+# Multi-Tenant Configuration
+# Defines all tenants participating in the performance test
+# Each tenant can have unique URLs, auth mechanisms, and data pools
+
+version: "1.0"
+lastUpdated: "2026-02-08"
+scalingNotes: "Add new tenant blocks to scale to 100+ tenants. Use templating for similar configs."
+
+tenants:
+
+  # Tier 1: Enterprise tenants - critical for business
+  acme-corp:
+    enabled: true
+    tier: "enterprise"
+    region: "us-east-1"
+    baseUrl: "https://acme.saas-platform.com"
+    authType: "oauth2"
+    authEndpoint: "https://auth.acme.com/oauth/token"
+    clientId: "${ACME_CLIENT_ID}"
+    clientSecret: "${ACME_CLIENT_SECRET}"
+    scope: "api:read api:write"
+    headers:
+      X-Tenant-ID: "acme-corp-001"
+      X-API-Version: "1.0"
+      User-Agent: "PerfTest/1.0"
+    dataPool: "acme-corp-pool"
+    isolationLevel: "strong"
+    concurrencyLimit: 500
+    description: "ACME Corporation - Fortune 500 customer"
+
+  global-finance:
+    enabled: true
+    tier: "enterprise"
+    region: "eu-west-1"
+    baseUrl: "https://global-finance.saas-platform.com"
+    authType: "api-key"
+    apiKey: "${GLOBAL_FINANCE_API_KEY}"
+    headers:
+      X-Tenant-ID: "global-finance-002"
+      X-API-Version: "1.0"
+      Authorization: "Bearer ${GLOBAL_FINANCE_API_KEY}"
+    dataPool: "global-finance-pool"
+    isolationLevel: "strong"
+    concurrencyLimit: 300
+    description: "Global Finance Inc - Financial services"
+
+  # Tier 2: Mid-market tenants
+  techstart-inc:
+    enabled: true
+    tier: "mid-market"
+    region: "us-west-2"
+    baseUrl: "https://techstart.saas-platform.com"
+    authType: "oauth2"
+    authEndpoint: "https://auth.techstart.com/oauth/token"
+    clientId: "${TECHSTART_CLIENT_ID}"
+    clientSecret: "${TECHSTART_CLIENT_SECRET}"
+    scope: "api:read api:write"
+    headers:
+      X-Tenant-ID: "techstart-inc-003"
+      X-API-Version: "1.0"
+    dataPool: "techstart-pool"
+    isolationLevel: "standard"
+    concurrencyLimit: 100
+    description: "TechStart Inc - SaaS startup"
+
+  healthcare-plus:
+    enabled: true
+    tier: "mid-market"
+    region: "us-east-1"
+    baseUrl: "https://healthcare-plus.saas-platform.com"
+    authType: "saml"
+    samlMetadataUrl: "https://auth.healthcareplus.com/saml/metadata"
+    headers:
+      X-Tenant-ID: "healthcare-plus-004"
+      X-API-Version: "1.0"
+      X-Compliance: "HIPAA"
+    dataPool: "healthcare-pool"
+    isolationLevel: "strong"
+    concurrencyLimit: 150
+    description: "Healthcare Plus - Healthcare provider"
+
+  marketing-pro:
+    enabled: true
+    tier: "mid-market"
+    region: "ap-southeast-1"
+    baseUrl: "https://mktg-pro.saas-platform.com"
+    authType: "oauth2"
+    authEndpoint: "https://auth.mktgpro.com/oauth/token"
+    clientId: "${MKTGPRO_CLIENT_ID}"
+    clientSecret: "${MKTGPRO_CLIENT_SECRET}"
+    scope: "api:read api:write"
+    headers:
+      X-Tenant-ID: "marketing-pro-005"
+      X-API-Version: "1.0"
+    dataPool: "marketing-pro-pool"
+    isolationLevel: "standard"
+    concurrencyLimit: 80
+    description: "MarketingPro - Marketing agency"
+
+  # Tier 3: SMB - smaller deployments, shared infrastructure
+  startup-lab:
+    enabled: true
+    tier: "smb"
+    region: "us-east-1"
+    baseUrl: "https://startup-lab.saas-platform.com"
+    authType: "api-key"
+    apiKey: "${STARTUP_LAB_API_KEY}"
+    headers:
+      X-Tenant-ID: "startup-lab-006"
+      X-API-Version: "1.0"
+    dataPool: "smb-shared-pool"
+    isolationLevel: "weak"
+    concurrencyLimit: 20
+    description: "StartupLab - Early-stage startup"
+
+  consulting-group:
+    enabled: true
+    tier: "smb"
+    region: "eu-west-1"
+    baseUrl: "https://consulting-group.saas-platform.com"
+    authType: "api-key"
+    apiKey: "${CONSULTING_API_KEY}"
+    headers:
+      X-Tenant-ID: "consulting-group-007"
+      X-API-Version: "1.0"
+    dataPool: "smb-shared-pool"
+    isolationLevel: "weak"
+    concurrencyLimit: 25
+    description: "Consulting Group - Professional services"
+
+  ecommerce-store:
+    enabled: true
+    tier: "smb"
+    region: "us-west-2"
+    baseUrl: "https://ecommerce-store.saas-platform.com"
+    authType: "api-key"
+    apiKey: "${ECOMMERCE_API_KEY}"
+    headers:
+      X-Tenant-ID: "ecommerce-store-008"
+      X-API-Version: "1.0"
+    dataPool: "smb-shared-pool"
+    isolationLevel: "weak"
+    concurrencyLimit: 30
+    description: "E-Commerce Store - Retail business"
+
+  # Additional tenants for load testing - can be templated
+  tenant-batch-9:
+    enabled: true
+    tier: "smb"
+    region: "us-east-1"
+    baseUrl: "https://tenant-009.saas-platform.com"
+    authType: "api-key"
+    apiKey: "${TENANT_009_API_KEY}"
+    headers:
+      X-Tenant-ID: "tenant-batch-009"
+      X-API-Version: "1.0"
+    dataPool: "batch-pool"
+    isolationLevel: "weak"
+    concurrencyLimit: 15
+
+  tenant-batch-10:
+    enabled: true
+    tier: "smb"
+    region: "eu-west-1"
+    baseUrl: "https://tenant-010.saas-platform.com"
+    authType: "api-key"
+    apiKey: "${TENANT_010_API_KEY}"
+    headers:
+      X-Tenant-ID: "tenant-batch-010"
+      X-API-Version: "1.0"
+    dataPool: "batch-pool"
+    isolationLevel: "weak"
+    concurrencyLimit: 15
+
+# Scaling configuration for bulk tenant creation
+scaling:
+  # Script can generate 30-100+ tenants using this template
+  templateStart: 100
+  templateEnd: 130
+  template:
+    tier: "smb"
+    region: "us-east-1"
+    authType: "api-key"
+    headers:
+      X-API-Version: "1.0"
+    dataPool: "scale-pool"
+    isolationLevel: "weak"
+    concurrencyLimit: 10
+  description: "When scaling, generate tenants 100-130 from this template"
+
+# Noisy neighbor scenarios - simulate problematic tenants
+noisyNeighbors:
+  enabled: false
+  scenarios:
+    - name: "high-volume-burster"
+      tenants: ["techstart-inc"]
+      concurrencyMultiplier: 5
+      duration: 300  # seconds
+      description: "Tenant with burst traffic"
+    
+    - name: "slow-responder"
+      tenants: ["startup-lab"]
+      latencyAdditional: 2000  # ms
+      timeoutRatio: 0.15
+      description: "Tenant with slow backend"

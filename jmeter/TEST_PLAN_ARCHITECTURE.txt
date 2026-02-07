@@ -1,0 +1,418 @@
+"""
+JMeter Test Plan Architecture & Component Guide
+
+This document describes the structure and components of the production-ready
+performance test plan for multi-tenant SaaS API testing.
+
+KEY PRINCIPLE: Keep execution logic in YAML/CSV configs, not in JMX files
+"""
+
+# ========================================
+# TEST PLAN STRUCTURE
+# ========================================
+
+## Test Plan Organization:
+##
+## 📦 Performance_Test_Plan.jmx
+## ├── 🔧 Test Plan (Root Element)
+## │   ├── 📋 User Defined Variables
+## │   │   ├── behavior_version = "v1"
+## │   │   ├── test_mode = "load"
+## │   │   ├── results_file = "results/jmeter-results.csv"
+## │   │
+## │   ├── 🏗️ Setup Thread Group
+## │   │   ├── JSR223 Preprocessor: BehaviorLoader.groovy
+## │   │   ├── JSR223 Preprocessor: TenantContextInit.groovy
+## │   │   └── HTTP Sampler: Tenant Health Check (Optional)
+## │   │
+## │   ├── 👥 Thread Group: Load Test
+## │   │   ├── CSV Data Set Config
+## │   │   │   └── Load tenants.csv → tenant_name variable
+## │   │   │
+## │   │   ├── 🎬 Loop Controller / ForEach Controller
+## │   │   │   └── Iterate over tenant_name rows
+## │   │   │
+## │   │   ├── ⏱️ Simple Controller: Session Variables
+## │   │   │   └── JSR223 Preprocessor: Initialize per-thread vars
+## │   │   │
+## │   │   ├── 📍 Transaction Controllers (Per Behavior)
+## │   │   │   │
+## │   │   │   ├── 📍 Transaction: Login (Sequential)
+## │   │   │   │   ├── JSR223 Pre: Set behavior context
+## │   │   │   │   ├── HTTP Sampler: POST /api/v1/auth/login
+## │   │   │   │   ├── Response Assertion
+## │   │   │   │   ├── JSR223 Post: Extract session token
+## │   │   │   │   └── Timer: Think time after login
+## │   │   │   │
+## │   │   │   ├── 📍 Transaction: Dashboard Load (Mixed)
+## │   │   │   │   ├── 📍 Transaction: Get Metadata (Sequential)
+## │   │   │   │   │   ├── HTTP Sampler: GET /api/v1/dashboard/metadata
+## │   │   │   │   │   └── Response Assertion
+## │   │   │   │   │
+## │   │   │   │   ├── ⚙️ Parallel Controller: Widget Loading
+## │   │   │   │   │   ├── HTTP Sampler: GET .../widgets/summary
+## │   │   │   │   │   ├── HTTP Sampler: GET .../widgets/analytics
+## │   │   │   │   │   └── HTTP Sampler: GET .../widgets/alerts
+## │   │   │   │   │
+## │   │   │   │   └── ⏱️ Timer: Think time after dashboard
+## │   │   │   │
+## │   │   │   ├── 📍 Transaction: Search Results
+## │   │   │   │   ├── HTTP Sampler: POST /api/v1/search/query
+## │   │   │   │   ├── ⚙️ Parallel Controller: Result Pages
+## │   │   │   │   │   ├── HTTP Sampler: GET .../results?page=1
+## │   │   │   │   │   └── HTTP Sampler: GET .../results?page=2
+## │   │   │   │   └── ⏱️ Timer: Think time after search
+## │   │   │   │
+## │   │   │   ├── 📍 Transaction: Detail View
+## │   │   │   │   ├── HTTP Sampler: GET /api/v1/objects/{objectId}
+## │   │   │   │   ├── HTTP Sampler: GET .../attributes
+## │   │   │   │   ├── HTTP Sampler: GET .../related
+## │   │   │   │   └── ⏱️ Timer: Think time
+## │   │   │   │
+## │   │   │   ├── 📍 Transaction: Create Object
+## │   │   │   │   ├── HTTP Sampler: GET /api/v1/objects/schema
+## │   │   │   │   ├── HTTP Sampler: POST /api/v1/objects (Body from CSV)
+## │   │   │   │   ├── Response Assertion
+## │   │   │   │   ├── JSR223 Post: Extract created ID
+## │   │   │   │   └── ⏱️ Timer: Think time
+## │   │   │   │
+## │   │   │   ├── 📍 Transaction: Update Object
+## │   │   │   │   ├── HTTP Sampler: GET /api/v1/objects/{objectId}
+## │   │   │   │   ├── HTTP Sampler: PUT /api/v1/objects/{objectId}
+## │   │   │   │   ├── Response Assertion
+## │   │   │   │   └── ⏱️ Timer: Think time
+## │   │   │   │
+## │   │   │   └── 📍 Transaction: Bulk Export
+## │   │   │       ├── HTTP Sampler: POST /api/v1/exports
+## │   │   │       ├── JSR223 Post: Extract exportId
+## │   │   │       ├── While Loop: Poll for status (up to 5 times)
+## │   │   │       │   └── HTTP Sampler: GET .../status
+## │   │   │       └── ⏱️ Timer: Think time after export
+## │   │   │
+## │   │   └── 📊 Listeners (Disabled for CLI, enabled for GUI)
+## │   │       ├── Summary Report
+## │   │       ├── View Results Tree
+## │   │       └── Response Time Graph
+## │   │
+## │   ├── 🧹 Teardown Thread Group
+## │   │   ├── JSR223 Sampler: Data Cleanup
+## │   │   ├── JSR223 Sampler: Metrics Export
+## │   │   └── JSR223 Sampler: Report Generation
+## │   │
+## │   └── 📊 Reporting
+## │       ├── Backend Listener (Prometheus)
+## │       ├── Result Aggregator
+## │       └── Aggregate Graph
+
+
+# ========================================
+# COMPONENT DETAILS
+# ========================================
+
+## 1. THREAD GROUP Configuration
+##    Threads: ${threads} = 10-500 per tenant
+##    Ramp-up: ${rampup} = 60s (gradual load increase)
+##    Duration: ${duration} = 300s (5 minutes typical)
+##    Loop Count: 1 or ${iteration_count}
+##    Scheduler: Enabled with duration setting
+
+## 2. CSV DATA SET CONFIG
+##    File: config/tenants/tenants.csv
+##    Variables: tenant_name, enabled, user_type, load_weight, description
+##    Sharing Mode: All Threads (each thread gets next row)
+##    
+##    Purpose:
+##    - Load multiple tenants into single thread group
+##    - Each thread processes different tenant
+##    - Scales from 8 tenants (dev) to 100+ (load test)
+##    - Weights define concurrent user distribution
+
+## 3. TRANSACTION CONTROLLERS
+##    Purpose: Group related API calls into user-perceivable transactions
+##    Naming: Matches behavior names from YAML: login, dashboard_load, etc.
+##    Timer: Includes nested timers for think time
+##    
+##    Structure:
+##    - Sequential Transaction: APIs execute one after another
+##    - Mixed Transaction: Contains both sequential AND parallel phases
+##    - Parallel Transaction: All samplers execute simultaneously
+
+## 4. PARALLEL CONTROLLER
+##    Executes child samplers concurrently
+##    Used for parallel_group samplers in behavior definition
+##    Important: Do NOT use "Parallel Sampler Execution" hack
+##    Instead: Use proper Parallel Controller element
+##
+##    Example: Dashboard widget loading
+##    - Phase 1: GET dashboard/metadata (sequential)
+##    - Phase 2: Parallel load 3 widgets concurrently
+##    - Phase 3: GET user/preferences (sequential)
+
+## 5. HTTP SAMPLERS
+##    Each sampler represents one API endpoint from behavior definition
+##    
+##    Base URL: ${tenant_base_url}
+##    Path: /api/v1/endpoint
+##    Method: GET, POST, PUT, DELETE
+##    
+##    Headers Assembly:
+##    - X-Tenant-ID: ${header_X-Tenant-ID}
+##    - X-API-Version: ${header_X-API-Version}
+##    - Authorization: ${oauth2_token_type} ${oauth2_token}
+##    - Custom headers from tenant config
+##    
+##    Request Body:
+##    - CSV data for POST/PUT (from data/pools/*.csv)
+##    - Parameter replacement: ${variable_name}
+##    
+##    Response Handling:
+##    - Follow redirects: Yes
+##    - Use Keep-Alive: Yes
+##    - Encode: UTF-8
+##    - Response size checks: Verify payload size matches behavior definition
+
+## 6. RESPONSE ASSERTIONS
+##    Validates that API response matches behavior definition expectations
+##    Configured from: behavior.yaml → api_sequence → assertions
+##    
+##    Example:
+##    - Assert response status = 200
+##    - Assert response.body.sessionId exists
+##    - Assert response time < 5000ms
+##    - Assert response.body.data is not null
+##    
+##    Failure Handling:
+##    - Continue: Non-critical paths (log but continue)
+##    - Stop: Critical paths (fail fast)
+
+## 7. JSR223 PREPROCESSORS (Pre-request scripts)
+##    
+##    a) BehaviorLoader.groovy (Test Plan Setup)
+##       - Execute once at start
+##       - Load all behavior YAML files
+##       - Cache in props for fast access
+##       - Provides: behavior definitions, journey patterns
+##    
+##    b) TenantContextInit.groovy (Thread Setup)
+##       - Execute once per thread
+##       - Load tenant config (URL, auth, headers)
+##       - Initialize authentication (OAuth2, API Key, etc.)
+##       - Set tenant variables for all child samplers
+##    
+##    c) DynamicSamplerControl.groovy (Per-sampler)
+##       - Execute before each sampler
+##       - Decide if sampler should be enabled (based on behavior)
+##       - Get timeout, assertions, payload size from behavior def
+##       - Allow dynamic behavior selection per thread
+
+## 8. JSR223 POSTPROCESSORS (Post-request scripts)
+##    
+##    a) TokenExtractor.groovy
+##       - After Login: Extract session/auth token from response
+##       - Store in vars: oauth2_token, session_id
+##       - Expiry handling: Track token age, refresh if needed
+##    
+##    b) DataExtractor.groovy
+##       - After object creation: Extract created ID
+##       - Use in subsequent detail/update operations
+##       - Pattern: Store ID in vars with naming convention
+##    
+##    c) MetricsCollector.groovy
+##       - After each sampler: Collect metrics
+##       - Track: Response time, payload size, errors
+##       - Per-tenant aggregation
+##       - Write to results file
+
+## 9. TIMERS
+##    
+##    Purpose: Add realistic think time between API calls
+##    Type: Gaussian Timer (normal distribution, realistic)
+##    
+##    Placement:
+##    - Within each transaction (after the last sampler)
+##    - Before next transaction begins
+##    - Driven by behavior definition + user profile
+##    
+##    Configuration:
+##    - Profile: ${think.time.profile} = "viewer", "operator", etc.
+##    - Mean: Based on user type and behavior
+##    - Std Dev: Add variance to avoid thundering herd
+##    - Min/Max: Realistic bounds
+##    
+##    Example:
+##    - Viewer after search: Gaussian Mean=3000ms, StdDev=1200ms
+##    - Power user after search: Uniform 300-1000ms
+##    - Admin after export: Gaussian Mean=10000ms (long review time)
+
+## 10. LOOP CONTROLLERS
+##    
+##    ForEach Controller:
+##    - Iterate over tenant names from CSV
+##    - Create nested loop for each tenant
+##    - Allows sequential or parallel tenant execution
+##    
+##    While Loop:
+##    - For polling scenarios (bulk export status check)
+##    - Max iterations: From behavior definition
+##    - Condition: Response contains "status: completed"
+
+
+# ========================================
+# BEHAVIOR FLOW EXECUTION EXAMPLES
+# ========================================
+
+## EXAMPLE 1: Viewer Session (Sequential Behaviors)
+## -----------------------------------------------
+## 1. Login (sequential: 2 API calls)
+##    - POST /auth/login → extract sessionId
+##    - GET /auth/profile → validate user
+##    - Think time: 1500ms ± 500ms (viewer profile)
+##
+## 2. Dashboard Load (mixed execution)
+##    - GET /dashboard/metadata (sequential)
+##    - [PARALLEL] GET /widgets/summary, analytics, alerts (3 concurrent)
+##    - GET /user/preferences (sequential)
+##    - Think time: 3000ms ± 1200ms
+##
+## 3. Search Results (mixed execution)
+##    - POST /search/query → extract searchId
+##    - [PARALLEL] GET /results?page=1, GET /results?page=2
+##    - Think time: 2000-5000ms (random)
+##
+## 4. Detail View (sequential)
+##    - GET /objects/{id}
+##    - GET /objects/{id}/attributes
+##    - GET /objects/{id}/related
+##    - Think time: 4000ms ± 2000ms
+##
+## Total transaction time: ~10-15 seconds (including think time)
+## Result: Realistic viewer session captured as one "journey"
+
+
+## EXAMPLE 2: Operator Session (Create & Update)
+## -----------------------------------------------
+## 1. Login (2 calls, ~1000-2000ms)
+## 2. Dashboard Load (mixed, ~2-4s)
+## 3. Search Results (~1-3s)
+## 4. Detail View (~1-3s)
+## 5. Update Object (sequential):
+##    - GET /objects/{id} (fetch current)
+##    - PUT /objects/{id} (send update)
+##    - GET /objects/{id} (verify)
+##    - Think time: 1500ms ± 600ms
+## 6. Create Object (sequential):
+##    - GET /objects/schema (fetch form definition)
+##    - POST /objects (create with form data)
+##    - GET /objects/{newId} (verify creation)
+##    - Think time: 3000ms ± 1200ms
+## 7. Dashboard Load (refresh after changes, ~2-4s)
+##
+## Total session time: ~30-60 seconds (realistic work session)
+
+
+# ========================================
+# TENANT MULTI-THREADING STRATEGY
+# ========================================
+
+## Approach: One CSV row per thread = One tenant per thread
+## 
+## Load Model: 30-100 tenants × 5-10 users each = 150-1000 concurrent users
+## 
+## Configuration Example (100 tenants, 5 users each):
+## 
+## Thread Group:
+## - Threads: 500 (5 per tenant × 100 tenants)
+## - Ramp-up: 60s (gradual increase)
+## - Duration: 300s (5 minutes)
+## - CSV Data Set: Load tenants.csv (rows 1-100)
+## - Loop: 1 (each thread processes one tenant)
+## 
+## Tenant Isolation:
+## - Each thread has own tenant context
+## - Separate auth token per tenant
+## - No cross-tenant data leakage
+## - Metrics aggregated per tenant
+
+
+# ========================================
+# ASSERTION & VALIDATION STRATEGY
+# ========================================
+
+## Response Assertions:
+## 1. Status Code: 200, 201, 204 (success responses)
+## 2. Body Content: Required fields exist in response JSON
+## 3. Content Type: application/json validation
+## 4. Response Time: Within SLA (from behavior definition timeout)
+##
+## Assertion Failure Handling:
+## - Critical path (login, payment): Stop Test on Failure
+## - Non-critical (detail view): Continue, log failure
+## - Configured per sampler in JMX or via behavior YAML
+
+
+# ========================================
+# FRAGMENT REUSE STRATEGY
+# ========================================
+
+## Fragments (reusable components):
+## 
+## 1. jmeter/fragments/AuthenticationSetup.jmx
+##    Contains: OAuth2 token fetch, API key setup, basic auth
+##    Usage: Include via Include Controller
+##
+## 2. jmeter/fragments/CommonHeaders.jmx
+##    Contains: User-Agent, Accept, X-API-Version
+##    Usage: Include in all samplers
+##
+## 3. jmeter/fragments/ResponseValidation.jmx
+##    Contains: Common assertions used by multiple APIs
+##    Usage: Include after each sampler
+##
+## 4. jmeter/fragments/TenantMetrics.jmx
+##    Contains: Metrics collection and reporting
+##    Usage: Include in teardown
+
+
+# ========================================
+# CI/CD EXECUTION
+# ========================================
+
+## Command Line:
+## 
+## jmeter -p jmeter.properties \
+##   -n \
+##   -t test-plans/Performance_Test_Plan.jmx \
+##   -l results/jmeter-results.csv \
+##   -j results/jmeter.log \
+##   -Jtest.mode=load \
+##   -Jthreads=500 \
+##   -Jrampup=60 \
+##   -Jduration=300 \
+##   -Jbehavior.version=v1 \
+##   -Jtenants.csv.file=config/tenants/tenants.csv
+##
+## Key flags:
+## -n: Non-GUI mode (required for CI/CD)
+## -p: Load properties file
+## -t: Test plan file
+## -l: Results CSV file
+## -j: Log file
+## -J: Override JMeter property
+## -Jx: Set variable
+
+
+# ========================================
+# MONITORING & DEBUGGING
+# ========================================
+
+## Debug Mode:
+## jmeter -Jlog.level=DEBUG -Jlog.request.response=true ...
+##
+## Results Inspection:
+## - jmeter-results.csv: Transaction timings, errors
+## - jmeter.log: Detailed execution log
+## - sample-results.jtl: JMeter's native format
+##
+## Graphics:
+## jmeter -g results/jmeter-results.csv \
+##   -o results/html-report/
